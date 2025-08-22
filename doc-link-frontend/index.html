@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Document Upload & Link Generator</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 600px; margin: 50px auto; padding: 20px; }
+    .container { background: #f5f5f5; padding: 20px; border-radius: 8px; margin: 20px 0; }
+    button { background: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; }
+    button:hover { background: #0056b3; }
+    .success { color: green; }
+    .error { color: red; }
+    .link-box { background: white; padding: 15px; border: 1px solid #ddd; border-radius: 4px; margin: 10px 0; }
+    .copy-btn { background: #28a745; margin-left: 10px; padding: 5px 10px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1> Document Upload & Link Generator</h1>
+  
+  <div class="container">
+    <h3>Upload Document</h3>
+    <input type="file" id="fileInput" />
+    <button onclick="uploadFile()">Upload & Generate Link</button>
+    <p id="status"></p>
+  </div>
+
+  <div class="container" id="resultContainer" style="display: none;">
+    <h3> Your Document Link</h3>
+    <p><strong>Document ID:</strong> <span id="documentId"></span></p>
+    <p><strong>Expires At:</strong> <span id="expiresAt"></span></p>
+    <div class="link-box">
+      <p><strong>Shareable Link:</strong></p>
+      <input type="text" id="shareableLink" readonly style="width: 70%; padding: 8px;">
+      <button class="copy-btn" onclick="copyToClipboard()">Copy Link</button>
+    </div>
+    <button onclick="openLink()"> Open Document</button>
+  </div>
+
+  <script>
+    async function uploadFile() {
+      const fileInput = document.getElementById('fileInput');
+      const file = fileInput.files[0];
+      const status = document.getElementById('status');
+      const resultContainer = document.getElementById('resultContainer');
+
+      if (!file) {
+        status.innerText = 'Please select a file.';
+        return;
+      }
+
+      status.innerText = 'Generating URLs...';
+
+      try {
+        // Step 1: Get presigned URLs from backend
+        const response = await fetch('http://13.203.214.45:4000/generate-url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: file.name,
+            filetype: file.type
+          })
+        });
+
+        if (!response.ok) {
+          const errText = await response.text();
+          status.innerText = `Error: ${response.status} - ${errText}`;
+          return;
+        }
+
+        const data = await response.json();
+        const uploadUrl = data.uploadUrl;
+        const accessUrl = data.accessUrl;
+        
+        console.log("Upload URL:", uploadUrl);
+        console.log("Access URL:", accessUrl);
+
+        status.innerText = 'Uploading file to S3...';
+
+        // Step 2: Upload file to S3 using presigned PUT URL
+        const uploadResponse = await fetch(uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': file.type },
+          body: file
+        });
+
+        if (uploadResponse.ok) {
+          status.innerHTML = ' <span class="success">File uploaded successfully!</span>';
+          
+          // Show the result with shareable link
+          document.getElementById('documentId').innerText = data.documentId;
+          document.getElementById('expiresAt').innerText = new Date(data.expiresAt).toLocaleString();
+          document.getElementById('shareableLink').value = accessUrl;
+          resultContainer.style.display = 'block';
+          
+        } else {
+          const errorBody = await uploadResponse.text();
+          status.innerHTML = ` <span class="error">Upload failed: ${uploadResponse.status} - ${errorBody}</span>`;
+        }
+      } catch (err) {
+        console.error("Upload error:", err);
+        status.innerHTML = ` <span class="error">Unexpected error: ${err.message}</span>`;
+      }
+    }
+
+    function copyToClipboard() {
+      const linkInput = document.getElementById('shareableLink');
+      linkInput.select();
+      linkInput.setSelectionRange(0, 99999);
+      document.execCommand('copy');
+      alert('Link copied to clipboard!');
+    }
+
+    function openLink() {
+      const link = document.getElementById('shareableLink').value;
+      if (link) {
+        window.open(link, '_blank');
+      }
+    }
+  </script>
+</body>
+</html>

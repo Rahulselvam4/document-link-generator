@@ -1,0 +1,238 @@
+Document Upload & Expiry Link Generator - Project Overview
+Architecture Overview
+
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   Frontend      │    │   Backend       │    │   AWS Lambda    │
+│   (HTML/JS)     │◄──►│   (Node.js)     │◄──►│   Function      │
+│   Port: 3000    │    │   Port: 4000    │    │                 │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+         │                       │                       │
+         │                       │                       │
+         ▼                       ▼                       ▼
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   Amazon S3     │    │   DynamoDB      │    │   CloudWatch    │
+│   File Storage  │    │   Metadata      │    │   Logging       │
+│                 │    │   Tracking      │    │                 │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+
+Technology Stack
+Frontend
+• Technology: Vanilla HTML5, CSS3, JavaScript
+• Hosting: EC2 Instance (Node.js static server)
+• Port: 3000
+• Features: File upload, link display, copy-to-clipboard
+Backend
+• Technology: Node.js with Express.js
+• Hosting: EC2 Instance
+• Port: 4000
+• Dependencies:
+    ◦ express - Web framework
+    ◦ cors - Cross-origin requests
+    ◦ aws-sdk - AWS service integration
+AWS Services
+• EC2: Application hosting
+• S3: Document storage
+• Lambda: Serverless URL generation
+• DynamoDB: Metadata persistence
+• IAM: Security & permissions
+• CloudWatch: Monitoring & logging
+
+Application Flow
+Step 1: File Upload Request
+
+User selects file → Frontend calls /generate-url → Backend invokes Lambda
+
+Step 2: URL Generation
+
+Lambda generates:
+├── PUT URL (for file upload to S3)
+└── GET URL (for file access/download)
+
+Step 3: File Upload
+
+Frontend uses PUT URL → Uploads file directly to S3
+
+Step 4: Metadata Storage
+
+Backend stores in DynamoDB:
+├── Document ID
+├── Filename
+├── S3 File Key
+├── Access URL
+└── Expiry Timestamp
+
+Step 5: Link Sharing
+
+User receives shareable link → Can access document until expiry
+
+Project Structure
+
+document-upload-app/
+├── frontend/
+│   └── index.html              # User interface
+├── backend/
+│   ├── server.js               # Express server
+│   ├── dynamodbLogger.js       # DynamoDB operations
+│   └── package.json            # Dependencies
+└── lambda/
+    ├── index.js                # Lambda function code
+    ├── node_modules/           # AWS SDK dependencies
+    └── package.json            # Lambda dependencies
+
+Security Implementation
+IAM Roles & Policies
+EC2 Role: EC2InvokeLambdaRole
+
+Attached Policies:
+├── AWSLambdaRole (Lambda invocation)
+├── AmazonS3FullAccess (S3 operations)
+├── AmazonDynamoDBFullAccess (Database operations)
+└── CloudWatchFullAccess (Logging)
+
+Lambda Execution Role
+
+Permissions:
+├── s3:GetObject (Generate GET URLs)
+├── s3:PutObject (Generate PUT URLs)
+├── logs:CreateLogGroup (CloudWatch logging)
+└── logs:PutLogEvents (CloudWatch logging)
+
+S3 Bucket Security
+• Bucket: rahul-docs-bucket
+• Access: Presigned URLs only
+• CORS: Configured for frontend domain
+• Encryption: Server-side encryption enabled
+Data Storage
+DynamoDB Table: DocumentLinks
+
+Table Schema:
+├── documentId (String, Partition Key)
+├── filename (String)
+├── fileKey (String)
+├── accessUrl (String)
+├── expiresAt (String, ISO timestamp)
+└── uploadedAt (String, ISO timestamp)
+
+S3 Storage Pattern
+
+rahul-docs-bucket/
+└── documents/
+    ├── 1691234567890-document1.pdf
+    ├── 1691234567891-image.jpg
+    └── 1691234567892-spreadsheet.xlsx
+
+Configuration Details
+Lambda Function: generatePresignedUrl
+
+Configuration:
+├── Runtime: Node.js 18.x
+├── Memory: 128 MB
+├── Timeout: 30 seconds
+├── Region: ap-south-1
+└── Dependencies: AWS SDK v3
+
+Expiry Settings
+
+const UPLOAD_EXPIRY = 900;    // 15 minutes (PUT URL)
+const ACCESS_EXPIRY = 3600;   // 1 hour (GET URL)
+
+EC2 Instance
+
+Instance Details:
+├── Instance ID: DocumentUploadApp
+├── Type: t2.micro (or similar)
+├── Region: ap-south-1
+├── Security Group: HTTP (80), Custom (3000, 4000)
+└── Public IP: 13.203.214.45
+
+🌐 API Endpoints
+POST /generate-url
+
+Request:
+{
+  "filename": "document.pdf",
+  "filetype": "application/pdf"
+}
+
+Response:
+{
+  "message": "Presigned URLs generated",
+  "uploadUrl": "https://s3.ap-south-1.amazonaws.com/...",
+  "accessUrl": "https://s3.ap-south-1.amazonaws.com/...",
+  "documentId": "doc-1691234567890",
+  "expiresAt": "2024-08-01T15:30:00.000Z"
+}
+
+Key Features
+Implemented Features
+• [x] Secure File Upload: Direct-to-S3 upload using presigned URLs
+• [x] Time-Limited Access: Configurable expiry for download links
+• [x] Metadata Tracking: Document information stored in DynamoDB
+• [x] Copy-to-Clipboard: Easy link sharing
+• [x] Real-time Status: Upload progress and success feedback
+• [x] Cross-Origin Support: CORS enabled for frontend access
+• [x] Error Handling: Comprehensive error management
+• [x] Serverless Architecture: Cost-efficient Lambda functions
+Security Features
+• [x] Presigned URLs: No direct S3 access required
+• [x] Time-Limited Access: Automatic link expiration
+• [x] IAM Role-Based Access: Principle of least privilege
+• [x] HTTPS Encryption: Secure data transmission
+• [x] No Public S3 Access: Bucket not publicly accessible
+Monitoring & Logging
+CloudWatch Integration
+
+Logs Available:
+├── Lambda Execution Logs
+├── API Gateway Logs (if used)
+├── S3 Access Logs
+└── DynamoDB Operation Logs
+
+Application Logging
+
+Backend Logs:
+├── Lambda Response Status
+├── DynamoDB Write Operations
+├── File Upload Success/Failure
+└── Error Tracking
+
+Deployment Process
+1. AWS Infrastructure Setup
+
+1. Create S3 bucket with CORS configuration
+2. Create DynamoDB table with proper schema
+3. Create Lambda function with deployment package
+4. Configure IAM roles and policies
+5. Launch EC2 instance with security groups
+
+2. Application Deployment
+
+1. SSH into EC2 instance
+2. Install Node.js and npm
+3. Deploy backend code (server.js, dynamodbLogger.js)
+4. Deploy frontend code (index.html)
+5. Start Node.js servers on ports 3000 and 4000
+
+3. Lambda Deployment
+
+1. Create deployment package:
+   npm install @aws-sdk/client-s3 @aws-sdk/s3-request-presigner
+2. Package with dependencies:
+   zip -r lambda-function.zip index.js node_modules/
+3. Upload to Lambda function via AWS Console
+
+
+
+### How to run the program:
+
+```
+ssh -i "/c/Users/admin/Downloads/my-doc-app-key.pem" ec2-user@13.203.214.45
+//for access ec2 in the local  git  bash
+//create files like folder structure
+//run
+frontend:
+npx serve . -l 3000
+backend:
+node server.js
+//add cors policy in json format
+```
